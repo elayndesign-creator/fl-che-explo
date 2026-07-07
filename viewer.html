@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Flèches enflammées — overlay spectateur</title>
+<script src="https://extension-files.twitch.tv/helper/v1/twitch-ext.min.js"></script>
+<style>
+  html, body { margin:0; padding:0; width:100%; height:100%; background:transparent; overflow:hidden; cursor:crosshair; }
+  #fx { position:absolute; top:0; left:0; width:100%; height:100%; }
+  #hint {
+    position:absolute; bottom:10px; left:50%; transform:translateX(-50%);
+    font-family:Georgia, serif; font-size:13px; color:#f0cf6a;
+    background:rgba(12,33,26,0.75); padding:6px 14px; border-radius:10px;
+    border:1px solid #c9a227; pointer-events:none; opacity:0.85;
+  }
+</style>
+</head>
+<body>
+<canvas id="fx"></canvas>
+<div id="hint">🏹 Clique n'importe où pour tirer une flèche enflammée !</div>
+
+<script src="effects.js"></script>
+<script>
+// ⚠️ Remplace par l'URL publique (HTTPS) de ton EBS une fois déployé
+const EBS_URL = "https://TON-EBS-URL.example.com/trigger";
+
+let jwtToken = null;
+let channelId = null;
+let ready = false;
+
+window.Twitch.ext.onAuthorized((auth) => {
+  jwtToken = auth.token;
+  channelId = auth.channelId;
+  ready = true;
+});
+
+// Réception des flèches déclenchées par les AUTRES spectateurs (broadcast Twitch PubSub)
+window.Twitch.ext.listen('broadcast', (target, contentType, message) => {
+  try {
+    const data = JSON.parse(message);
+    if (data.type === 'fire_arrow') {
+      spawnArrow(data.x, data.y);
+    }
+  } catch (e) { console.error('Message broadcast invalide', e); }
+});
+
+document.body.addEventListener('click', (e) => {
+  const nx = e.clientX / window.innerWidth;
+  const ny = e.clientY / window.innerHeight;
+
+  // Retour visuel immédiat pour celui qui clique
+  spawnArrow(nx, ny);
+
+  if (!ready) return;
+
+  fetch(EBS_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ' + jwtToken
+    },
+    body: JSON.stringify({ x: nx, y: ny, channelId })
+  }).catch(err => console.error('Envoi au serveur échoué', err));
+});
+</script>
+</body>
+</html>
